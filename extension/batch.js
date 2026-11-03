@@ -292,7 +292,7 @@ async function processPage(page, number) {
     log(`已补齐字幕：${page.title}`);
     return;
   }
-  const subtitle = clip(loaded.page.subtitleMarkdown, 50000); const prompt = `请把下面这期课程视频整理成适合 Obsidian 复习的 Markdown 学习笔记。必须严格使用以下一级结构：\n## 本节目标\n## 核心知识点\n## 操作步骤与代码示例\n## 易错点\n## 本节总结\n## 练习题\n## 时间戳索引\n要求：不要写视频之外的内容；保留重要时间戳；没有代码时明确写“本节无代码示例”；信息不足写“字幕未提及”。只输出笔记正文。\n\n视频标题：${loaded.page.title}\n\n字幕：\n${subtitle}`;
+  const subtitle = clip(loaded.page.subtitleMarkdown, 50000); const prompt = `请把下面这期课程视频整理成适合 Obsidian 复习的 Markdown 学习笔记。必须严格使用以下一级结构：\n## 全文内容总结\n## 核心知识点\n## 操作步骤与代码示例\n## 时间戳索引\n要求：全文内容总结必须按照视频讲述顺序概括整期视频的主要内容，覆盖主要讲解过程和结论，不要只写简短摘要；核心知识点按主题归纳，并说明其含义、作用和适用场景；不要写易错点、练习题或综合练习。只根据字幕整理，不要写视频之外的内容；保留重要时间戳；没有代码时明确写“本节无代码示例”；信息不足写“字幕未提及”。只输出笔记正文。\n\n视频标题：${loaded.page.title}\n\n字幕：\n${subtitle}`;
   updateProgress(number, `AI 总结：${page.title}`); const ai = await runBatchAiRequest({ providerId: state.providerId, systemPrompt: "你是严谨的课程笔记整理助手，必须忠实于字幕，不得编造。输出简洁、结构清晰的 Markdown。", prompt });
   if (ai?.aborted || state.paused) return;
   if (!ai?.ok) { addFailed(page, `AI 总结失败：${ai?.error || "未知错误"}`); return; }
@@ -332,7 +332,7 @@ async function buildAggregates(targetGroups = state.groups.filter((item) => item
       type: "batch-ai-complete",
       providerId: state.providerId,
       systemPrompt: "你是课程主编，请只根据输入的多篇视频笔记合成完整教程，不得补充未提供的事实。",
-      prompt: `请将以下同一小合集的视频笔记合成为一篇可以连续阅读的完整教程，同时提供知识点目录。输出结构：学习目标、知识点目录、完整教程、易错点、综合练习。单篇笔记链接由程序另行生成，不要虚构链接。只输出 Markdown 正文。${extraPrompt ? `\n额外要求：${extraPrompt}` : ""}\n\n${clip(source, includeSubtitles ? 90000 : 60000)}`
+      prompt: `请将以下同一小合集的视频笔记合成为一篇可以连续阅读的完整教程。输出结构：学习目标、全文内容总结、知识点目录、完整教程。全文内容总结要按原视频顺序覆盖整个小合集的主要内容、讲解过程和结论，不要只写简短摘要；知识点目录和完整教程要系统归纳知识、操作步骤、代码示例及其适用场景。不要写易错点、练习题或综合练习。单篇笔记链接由程序另行生成，不要虚构链接。只输出 Markdown 正文。${extraPrompt ? `\n额外要求：${extraPrompt}` : ""}\n\n${clip(source, includeSubtitles ? 90000 : 60000)}`
     });
     if (ai?.aborted || state.paused) break;
     if (ai?.ok) {
