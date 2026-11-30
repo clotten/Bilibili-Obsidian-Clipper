@@ -67,7 +67,7 @@ const MAX_NOTE_PLACEHOLDER_SECTIONS = 5;
 
 const AI_PRESETS = [
   { id: "openai_compat", name: "OpenAI 兼容", baseUrl: "https://api.openai.com/v1", requiresKey: true },
-  { id: "deepseek",      name: "DeepSeek",    baseUrl: "https://api.deepseek.com/v1", defaultModel: "deepseek-flash", requiresKey: true },
+  { id: "deepseek",      name: "DeepSeek",    baseUrl: "https://api.deepseek.com", defaultModel: "deepseek-flash", requiresKey: true },
   { id: "deepseek_openai_next", name: "DeepSeek（OpenAI Next 中转）", baseUrl: "https://api.openai-next.com/v1", defaultModel: "deepseek-v4-flash", requiresKey: true },
   { id: "zhipu",         name: "智谱 GLM",    baseUrl: "https://open.bigmodel.cn/api/paas/v4", requiresKey: true },
   { id: "minimax",       name: "MiniMax",     baseUrl: "https://api.minimaxi.com/v1", requiresKey: true },

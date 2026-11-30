@@ -70,7 +70,8 @@ const DEFAULT_LOCAL_SETTINGS = {
 };
 const OPENAI_NEXT_LEGACY_BASE_URL = "https://api.openai-next.com";
 const OPENAI_NEXT_BASE_URL = `${OPENAI_NEXT_LEGACY_BASE_URL}/v1`;
-const DEEPSEEK_BASE_URL = "https://api.deepseek.com/v1";
+const DEEPSEEK_BASE_URL = "https://api.deepseek.com";
+const DEEPSEEK_LEGACY_BASE_URL = `${DEEPSEEK_BASE_URL}/v1`;
 const DEFAULT_AI_PROVIDERS = [
   {
     id: "p_deepseek_default",
@@ -1846,6 +1847,15 @@ async function loadAiProviders() {
 
 function migrateLegacyDefaultAiProvider(item, keys) {
   const normalized = normalizeAiProvider(item);
+  const rawBaseUrl = String(item?.baseUrl || "").trim().replace(/\/+$/, "");
+  if (
+    normalized?.id === "p_deepseek_default"
+    && normalized.presetId === "deepseek"
+    && rawBaseUrl.toLowerCase() === DEEPSEEK_LEGACY_BASE_URL
+    && normalized.model === "deepseek-flash"
+  ) {
+    return { ...item, baseUrl: DEEPSEEK_BASE_URL };
+  }
   if (
     normalized?.id === "p_openai_next_default"
     && normalized.presetId === "openai_compat"
@@ -2112,6 +2122,9 @@ function normalizeAiBaseUrl(value) {
   baseUrl = baseUrl.replace(/\/chat\/completions$/i, "").replace(/\/+$/, "");
   if (baseUrl.toLowerCase() === OPENAI_NEXT_LEGACY_BASE_URL) {
     return OPENAI_NEXT_BASE_URL;
+  }
+  if (baseUrl.toLowerCase() === DEEPSEEK_LEGACY_BASE_URL) {
+    return DEEPSEEK_BASE_URL;
   }
   return baseUrl;
 }
