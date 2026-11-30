@@ -396,9 +396,12 @@ async function processPage(page, number, subtitlesOnly = false) {
   const group = groupFor(page);
   const path = notePath(state.course.title, group.name, videoFileName(page));
   const subtitlePath = subtitleFilePath(state.course.title, group.name, videoFileName(page));
+  const subtitleMarkdownPath = subtitleMarkdownFilePath(state.course.title, group.name, `${videoFileName(page)}-字幕`);
   if (subtitlesOnly) {
     const savedSubtitle = await readNote(subtitlePath);
     if (savedSubtitle.exists && String(savedSubtitle.content || "").trim()) {
+      const readableWritten = await writeSubtitleMarkdown(subtitleMarkdownPath, page.title, savedSubtitle.content);
+      if (!readableWritten?.ok) { addFailed(page, `字幕 Markdown 写入失败：${readableWritten?.error || "无法写入 Obsidian"}`); return; }
       removeFailed(page);
       updateProgress(number, `字幕已存在，跳过：${page.title}`);
       log(`字幕已存在，跳过：${page.title}`);
@@ -412,6 +415,8 @@ async function processPage(page, number, subtitlesOnly = false) {
     if (!subtitleText.trim()) { addFailed(page, "该视频没有可用字幕"); return; }
     const written = await writeNote(subtitlePath, subtitleText);
     if (!written?.ok) { addFailed(page, `字幕文件写入失败：${written?.error || "无法写入 Obsidian"}`); return; }
+    const readableWritten = await writeSubtitleMarkdown(subtitleMarkdownPath, page.title, subtitleText);
+    if (!readableWritten?.ok) { addFailed(page, `字幕 Markdown 写入失败：${readableWritten?.error || "无法写入 Obsidian"}`); return; }
     removeFailed(page);
     log(`字幕已导出：${page.title}`);
     return;
@@ -528,8 +533,9 @@ async function writeSubtitleCollections(pages) {
     const merged = mergeSrtDocuments(items);
     const groupPath = subtitleFilePath(state.course.title, group.name, "00-小合集字幕");
     const written = await writeNote(groupPath, merged);
-    if (written?.ok) groupCollections += 1;
-    else addFailed({ key: `subtitle-group-${group.key}`, title: `${group.name} 字幕合集`, page: 0, url: "" }, written?.error || "小合集字幕写入失败");
+    const markdownWritten = written?.ok ? await writeSubtitleMarkdown(subtitleMarkdownFilePath(state.course.title, group.name, "00-小合集字幕"), `${group.name} - 小合集字幕合集`, merged) : null;
+    if (written?.ok && markdownWritten?.ok) groupCollections += 1;
+    else addFailed({ key: `subtitle-group-${group.key}`, title: `${group.name} 字幕合集`, page: 0, url: "" }, written?.error || markdownWritten?.error || "小合集字幕写入失败");
   }
   const courseItems = pages
     .filter((page) => subtitleCache.has(String(page.cid)))
@@ -537,8 +543,9 @@ async function writeSubtitleCollections(pages) {
   const courseMerged = mergeSrtDocuments(courseItems);
   const coursePath = subtitleFilePath(state.course.title, "", "00-全集合集字幕");
   const courseWritten = await writeNote(coursePath, courseMerged);
-  const courseCollections = courseWritten?.ok ? 1 : 0;
-  if (!courseWritten?.ok) addFailed({ key: "subtitle-course", title: "全集合集字幕", page: 0, url: "" }, courseWritten?.error || "全集合集字幕写入失败");
+  const courseMarkdownWritten = courseWritten?.ok ? await writeSubtitleMarkdown(subtitleMarkdownFilePath(state.course.title, "", "00-全集合集字幕"), `${state.course.title} - 全集合集字幕`, courseMerged) : null;
+  const courseCollections = courseWritten?.ok && courseMarkdownWritten?.ok ? 1 : 0;
+  if (!courseWritten?.ok || !courseMarkdownWritten?.ok) addFailed({ key: "subtitle-course", title: "全集合集字幕", page: 0, url: "" }, courseWritten?.error || courseMarkdownWritten?.error || "全集合集字幕写入失败");
   await writeSubtitleIndex(pages, subtitleCache);
   log(`已生成 ${subtitleCache.size} 份分集字幕、${groupCollections} 份小合集合集字幕和 ${courseCollections} 份全集合集字幕。`);
 }
@@ -564,11 +571,11 @@ async function writeSubtitleIndex(pages, subtitleCache) {
   const sections = state.groups.map((group) => {
     const groupPages = group.pages.filter((page) => selectedIds.has(String(page.cid)) && subtitleCache.has(String(page.cid)));
     if (!groupPages.length) return "";
-    const links = groupPages.map((page) => `- [[${group.name}/${videoFileName(page)}.srt|${page.title}]]`).join("\n");
-    return `## ${group.name}\n\n- [[${group.name}/00-小合集字幕.srt|本小合集合集字幕]]\n${links}`;
+    const links = groupPages.map((page) => `- [[${group.name}/${videoFileName(page)}-字幕.md|${page.title}]]`).join("\n");
+    return `## ${group.name}\n\n- [[${group.name}/00-小合集字幕.md|本小合集合集字幕]]\n${links}`;
   }).filter(Boolean).join("\n\n");
   const failed = state.failed.length ? `\n\n## 失败清单\n\n${state.failed.map((item) => `- ${item.title}：${item.reason}`).join("\n")}` : "";
-  const content = `---\ntitle: ${state.course.title} - 字幕清单\ntags: [bilibili, 字幕]\n---\n\n# ${state.course.title} - 字幕清单\n\n- [[00-全集合集字幕.srt|全集合集字幕]]\n\n已导出 ${subtitleCache.size} 份分集字幕。合并字幕中的时间戳仍然相对各自视频。\n\n${sections}${failed}\n`;
+  const content = `---\ntitle: ${state.course.title} - 字幕清单\ntags: [bilibili, 字幕]\n---\n\n# ${state.course.title} - 字幕清单\n\n- [[00-全集合集字幕.md|全集合集字幕]]\n\n已导出 ${subtitleCache.size} 份分集字幕。合并字幕中的时间戳仍然相对各自视频。\n\n${sections}${failed}\n`;
   await writeNote(notePath(state.course.title, "", "00-字幕清单"), content);
 }
 
@@ -600,6 +607,12 @@ function appendSubtitleToExisting(content, subtitlePath, subtitleText) { return 
 function chapterNote(group, body) { return `---\ntitle: ${group.name}\ntags: [bilibili, 学习笔记, 章节总结]\n---\n\n# ${group.name}\n\n${body.trim()}\n\n## 视频笔记索引\n\n${group.pages.map((page) => `- [[${videoFileName(page)}|${page.title}]]`).join("\n")}\n`; }
 function notePath(course, group, name) { return [state.folder, sanitize(course), group && sanitize(group), `${sanitize(name)}.md`].filter(Boolean).join("/"); }
 function subtitleFilePath(course, group, name) { return [state.folder, sanitize(course), group && sanitize(group), `${sanitize(name)}.srt`].filter(Boolean).join("/"); }
+function subtitleMarkdownFilePath(course, group, name) { return notePath(course, group, name); }
+async function writeSubtitleMarkdown(filepath, title, subtitleText) {
+  const safeSubtitle = String(subtitleText || "（字幕为空）").replaceAll("```", "` ` `");
+  const content = `---\ntitle: ${title}\ntags: [bilibili, 字幕]\n---\n\n# ${title}\n\n> 此文件用于在 Obsidian 内直接阅读字幕；同目录的 .srt 文件为原始字幕格式。\n\n\`\`\`srt\n${safeSubtitle}\n\`\`\`\n`;
+  return writeNote(filepath, content);
+}
 async function writeNote(filepath, content) { return runtime({ type: "write-obsidian-note", baseUrl: state.settings?.obsidianApiBaseUrl || undefined, apiKey: state.settings?.obsidianApiKey || undefined, filepath, content }).then((resp) => { if (resp?.ok) return resp; return resp; }); }
 async function noteExists(filepath) { const resp = await runtime({ type: "obsidian-note-exists", baseUrl: state.settings?.obsidianApiBaseUrl || undefined, apiKey: state.settings?.obsidianApiKey || undefined, filepath }); return Boolean(resp?.ok && resp.exists); }
 async function readNote(filepath) { const resp = await runtime({ type: "read-obsidian-note", baseUrl: state.settings?.obsidianApiBaseUrl || undefined, apiKey: state.settings?.obsidianApiKey || undefined, filepath }); return { exists: Boolean(resp?.ok && resp.exists), content: String(resp?.content || "") }; }
