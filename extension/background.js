@@ -70,13 +70,14 @@ const DEFAULT_LOCAL_SETTINGS = {
 };
 const OPENAI_NEXT_LEGACY_BASE_URL = "https://api.openai-next.com";
 const OPENAI_NEXT_BASE_URL = `${OPENAI_NEXT_LEGACY_BASE_URL}/v1`;
+const DEEPSEEK_BASE_URL = "https://api.deepseek.com/v1";
 const DEFAULT_AI_PROVIDERS = [
   {
-    id: "p_openai_next_default",
-    presetId: "openai_compat",
-    name: "OpenAI 兼容",
-    baseUrl: OPENAI_NEXT_BASE_URL,
-    model: "o4-mini-high",
+    id: "p_deepseek_default",
+    presetId: "deepseek",
+    name: "DeepSeek",
+    baseUrl: DEEPSEEK_BASE_URL,
+    model: "deepseek-flash",
     temperature: 0.7,
     requiresKey: true,
     enabled: true
@@ -1569,7 +1570,11 @@ async function initializeSettingsStorage() {
   const rawAiProviders = Array.isArray(syncCurrent.aiProviders) && syncCurrent.aiProviders.length
     ? syncCurrent.aiProviders
     : DEFAULT_AI_PROVIDERS;
-  const aiProviders = rawAiProviders.map(normalizeAiProvider).filter(Boolean);
+  const providerKeys = await loadAiProviderKeys();
+  const aiProviders = rawAiProviders
+    .map((item) => migrateLegacyDefaultAiProvider(item, providerKeys))
+    .map(normalizeAiProvider)
+    .filter(Boolean);
 
   await chrome.storage.sync.set({ ...DEFAULT_SYNC_SETTINGS, ...syncCurrent, aiProviders });
   await chrome.storage.local.set({
@@ -1824,16 +1829,33 @@ async function loadAiProviders() {
     chrome.storage.sync.get(["aiProviders"]),
     loadAiProviderKeys()
   ]);
-  const list = Array.isArray(syncData.aiProviders) && syncData.aiProviders.length
+  const storedList = Array.isArray(syncData.aiProviders) && syncData.aiProviders.length
     ? syncData.aiProviders
     : DEFAULT_AI_PROVIDERS;
+  const list = storedList.map((item) => migrateLegacyDefaultAiProvider(item, keys));
   if (!Array.isArray(syncData.aiProviders) || syncData.aiProviders.length === 0) {
+    await chrome.storage.sync.set({ aiProviders: list });
+  } else if (list.some((item, index) => item !== storedList[index])) {
     await chrome.storage.sync.set({ aiProviders: list });
   }
   return list
     .map(normalizeAiProvider)
     .filter(Boolean)
     .map((p) => ({ ...p, hasSavedKey: Boolean(keys[p.id]) }));
+}
+
+function migrateLegacyDefaultAiProvider(item, keys) {
+  const normalized = normalizeAiProvider(item);
+  if (
+    normalized?.id === "p_openai_next_default"
+    && normalized.presetId === "openai_compat"
+    && normalized.baseUrl === OPENAI_NEXT_BASE_URL
+    && normalized.model === "o4-mini-high"
+    && !keys[normalized.id]
+  ) {
+    return { ...DEFAULT_AI_PROVIDERS[0] };
+  }
+  return item;
 }
 
 async function saveAiProviders(items) {

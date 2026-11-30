@@ -139,6 +139,8 @@ Clippings/Bilibili/课程名/
 
 从 1.4.0 起，可以在读取合集前勾选“仅导出字幕（不调用 AI）”。该模式会保存每集独立的 `.srt`，再按小合集生成合集字幕，并在课程根目录生成全集合集字幕和 `00-字幕清单.md`。从 1.4.1 起，会同时生成可在 Obsidian 中直接阅读的 Markdown 版本，字幕清单也优先链接 Markdown；原始 `.srt` 仍会保留。合并字幕会用视频标题分隔各集，时间戳仍相对各自视频。
 
+从 1.4.2 起，首次安装的默认 AI 平台改为 DeepSeek 官方接口 `https://api.deepseek.com/v1`，默认模型为 `deepseek-flash`。旧版中仍保持初始值且没有保存 API Key 的 OpenAI Next 默认配置会自动迁移；自定义平台和已保存 Key 的配置不会改变。
+
 ## 视频教程
 
 - [B 站教程](https://www.bilibili.com/video/BV15qQwB4EZ9/?spm_id_from=333.1387.homepage.video_card.click&vd_source=040bc5ea7866b419558ec2682a2ccb59)
