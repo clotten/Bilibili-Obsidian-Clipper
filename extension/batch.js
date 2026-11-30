@@ -44,6 +44,10 @@ function bindEvents() {
   $("discoverBtn").addEventListener("click", discover);
   $("runBtn").addEventListener("click", run);
   $("startBtn").addEventListener("click", run);
+  $("subtitleOnlyMode").addEventListener("change", () => {
+    updateExportMode();
+    if (state.course) renderCourse();
+  });
   $("aiGroupBtn").addEventListener("click", aiSuggestGroups);
   $("addGroupBtn").addEventListener("click", addManualGroup);
   $("aggregateBtn").addEventListener("click", aggregateOnly);
@@ -58,6 +62,25 @@ function bindEvents() {
   $("resetVideoPromptBtn").addEventListener("click", () => resetPromptTemplate("video"));
   $("resetAggregatePromptBtn").addEventListener("click", () => resetPromptTemplate("aggregate"));
   $("openOptionsBtn").addEventListener("click", () => runtime({ type: "open-options" }));
+  updateExportMode();
+}
+
+function isSubtitleOnlyMode() {
+  return $("subtitleOnlyMode")?.checked === true;
+}
+
+function updateExportMode() {
+  const subtitleOnly = isSubtitleOnlyMode();
+  const runButton = $("runBtn");
+  runButton.textContent = subtitleOnly ? "导出全部字幕" : "生成视频笔记";
+  runButton.disabled = state.running || (!subtitleOnly && !state.providerId);
+  $("providerSelect").disabled = subtitleOnly || state.running;
+  $("aiGroupBtn").disabled = subtitleOnly || state.running;
+  $("aiOptions").hidden = subtitleOnly;
+  $("aggregateBtn").disabled = subtitleOnly || state.running;
+  $("groupList")?.querySelectorAll("input[data-group-aggregate]").forEach((input) => { input.disabled = subtitleOnly; });
+  const startButton = $("startBtn");
+  if (startButton && !state.running) startButton.textContent = subtitleOnly ? "开始/继续导出字幕" : "开始/继续生成视频笔记";
 }
 
 async function loadPromptTemplates() {
@@ -161,10 +184,11 @@ function inferGroupName(title, order) {
 }
 
 function renderCourse() {
-  $("courseCard").hidden = false; $("runBtn").disabled = !state.providerId;
+  $("courseCard").hidden = false;
   $("courseTitle").textContent = state.course.title || "B 站合集";
   $("courseMeta").textContent = `${state.course.pages.length} 个视频 · ${state.groups.length} 个自动分组 · 作者：${state.course.author || "未知"}`;
-  $("groupList").innerHTML = state.groups.map((group, index) => `<div class="group-row"><label class="group-select" title="处理此组内视频"><input type="checkbox" data-group-select="${escapeHtml(group.key)}" ${group.selected !== false ? "checked" : ""} /></label><label class="group-select" title="合成此小合集教程"><input type="checkbox" data-group-aggregate="${escapeHtml(group.key)}" ${group.aggregateSelected !== false ? "checked" : ""} /></label><span>${index + 1}</span><input data-group="${escapeHtml(group.key)}" value="${escapeHtml(group.name)}" /><small>${group.pages.length} 个视频：${escapeHtml(group.pages.slice(0, 2).map((p) => p.title).join("、"))}${group.pages.length > 2 ? "…" : ""}${group.reason ? `<br>AI 建议：${escapeHtml(group.reason)}` : ""}</small><div class="group-generate-actions"><button class="secondary" data-generate-group="${escapeHtml(group.key)}" type="button">生成教程</button><button class="secondary" data-regenerate-group="${escapeHtml(group.key)}" type="button">重新生成</button><button class="secondary danger" data-delete-group="${escapeHtml(group.key)}" type="button">删除组</button></div></div>`).join("");
+  const subtitleOnly = isSubtitleOnlyMode();
+  $("groupList").innerHTML = state.groups.map((group, index) => `<div class="group-row"><label class="group-select" title="处理此组内视频"><input type="checkbox" data-group-select="${escapeHtml(group.key)}" ${group.selected !== false ? "checked" : ""} /></label><label class="group-select" title="合成此小合集 AI 教程"><input type="checkbox" data-group-aggregate="${escapeHtml(group.key)}" ${group.aggregateSelected !== false ? "checked" : ""} ${subtitleOnly ? "disabled" : ""} /></label><span>${index + 1}</span><input data-group="${escapeHtml(group.key)}" value="${escapeHtml(group.name)}" /><small>${group.pages.length} 个视频：${escapeHtml(group.pages.slice(0, 2).map((p) => p.title).join("、"))}${group.pages.length > 2 ? "…" : ""}${group.reason ? `<br>AI 建议：${escapeHtml(group.reason)}` : ""}</small><div class="group-generate-actions"><button class="secondary" data-generate-group="${escapeHtml(group.key)}" type="button" ${subtitleOnly ? "disabled" : ""}>生成教程</button><button class="secondary" data-regenerate-group="${escapeHtml(group.key)}" type="button" ${subtitleOnly ? "disabled" : ""}>重新生成</button><button class="secondary danger" data-delete-group="${escapeHtml(group.key)}" type="button">删除组</button></div></div>`).join("");
   $("groupList").querySelectorAll("input[data-group-select]").forEach((input) => input.addEventListener("change", () => { const group = state.groups.find((item) => item.key === input.dataset.groupSelect); if (group) { group.selected = input.checked; saveCheckpoint(); } }));
   $("groupList").querySelectorAll("input[data-group-aggregate]").forEach((input) => input.addEventListener("change", () => { const group = state.groups.find((item) => item.key === input.dataset.groupAggregate); if (group) { group.aggregateSelected = input.checked; saveCheckpoint(); } }));
   $("groupList").querySelectorAll("input[data-group]").forEach((input) => input.addEventListener("change", () => { const group = state.groups.find((item) => item.key === input.dataset.group); if (group) { group.name = input.value.trim() || group.key; renderCourse(); saveCheckpoint(); } }));
@@ -172,6 +196,7 @@ function renderCourse() {
   $("groupList").querySelectorAll("button[data-regenerate-group]").forEach((button) => button.addEventListener("click", () => aggregateGroups([state.groups.find((group) => group.key === button.dataset.regenerateGroup)].filter(Boolean), true)));
   $("groupList").querySelectorAll("button[data-delete-group]").forEach((button) => button.addEventListener("click", () => deleteManualGroup(button.dataset.deleteGroup)));
   renderVideoAssignments();
+  updateExportMode();
 }
 
 function renderVideoAssignments() {
@@ -250,27 +275,53 @@ function applyGroupSuggestion(suggestion) {
 }
 
 async function run() {
-  if (!state.course || !state.providerId || state.running) return;
+  const subtitleOnly = isSubtitleOnlyMode();
+  if (!state.course || state.running || (!subtitleOnly && !state.providerId)) return;
   state.folder = $("folderInput").value.trim().replace(/\/+$/g, "") || "Clippings/Bilibili";
   const selectedGroups = state.groups.filter((group) => group.selected !== false);
-  if (!selectedGroups.length) { log("请至少选择一个小合集。没有选择的小合集不会生成，也不会调用 AI。"); return; }
+  if (!selectedGroups.length) { log("请至少选择一个小合集。"); return; }
   state.paused = false;
   state.running = true;
   setStartButton(true);
   $("progressCard").hidden = false;
   $("pauseBtn").disabled = true;
   setRunButton(true);
-  updateProgress(Object.keys(state.completed).length, "正在检查 Obsidian 连接...");
+  const initialCompleted = subtitleOnly ? 0 : Object.keys(state.completed).length;
+  updateProgress(initialCompleted, "正在检查 Obsidian 连接...");
   if (!(await checkObsidianConnection())) { log("无法开始：请保持 Obsidian 打开，并完成 Local REST API 配置。"); finishRun(); return; }
-  updateProgress(Object.keys(state.completed).length, "正在检查 AI 配置...");
-  const aiReady = await checkAiConnection();
-  if (!aiReady?.ok) { log(`AI 配置不可用，任务已停止：${aiReady?.error || "未知错误"}`); finishRun(); return; }
-  log("AI 连接正常，开始处理合集。");
+  if (!subtitleOnly) {
+    updateProgress(initialCompleted, "正在检查 AI 配置...");
+    const aiReady = await checkAiConnection();
+    if (!aiReady?.ok) { log(`AI 配置不可用，任务已停止：${aiReady?.error || "未知错误"}`); finishRun(); return; }
+    log("AI 连接正常，开始处理合集。");
+  } else {
+    log("仅导出字幕模式：不会调用任何 AI 请求。");
+  }
   $("pauseBtn").disabled = false;
-  const all = selectedGroups.flatMap((group) => group.pages); state.runTotal = all.length; $("progressBar").max = all.length; $("progressBar").value = Math.min(Object.keys(state.completed).length, all.length);
-  for (let index = 0; index < all.length; index += 1) { if (!state.running || state.paused) break; const page = all[index]; state.current = index + 1; if (state.completed[page.cid] && state.summaries[page.cid]?.summary && state.summaries[page.cid]?.hasSubtitle) { updateProgress(index + 1, `跳过已完成：${page.title}`); continue; } try { await processPage(page, index + 1); } catch (error) { addFailed(page, error?.message || "处理失败"); } await saveCheckpoint(); }
-  if (state.running && !state.paused) { await writeCourseIndex(); log(`视频笔记处理完成。需要小合集教程时，请点击“合成已勾选小合集”。笔记目录：${state.folder}/${sanitize(state.course.title)}`); }
-  else if (state.paused) log("已暂停，点击“开始生成”可继续。");
+  const all = selectedGroups.flatMap((group) => group.pages); state.runTotal = all.length; $("progressBar").max = all.length; $("progressBar").value = Math.min(initialCompleted, all.length);
+  for (let index = 0; index < all.length; index += 1) {
+    if (!state.running || state.paused) break;
+    const page = all[index];
+    state.current = index + 1;
+    if (!subtitleOnly && state.completed[page.cid] && state.summaries[page.cid]?.summary && state.summaries[page.cid]?.hasSubtitle) {
+      updateProgress(index + 1, `跳过已完成：${page.title}`);
+      continue;
+    }
+    try { await processPage(page, index + 1, subtitleOnly); }
+    catch (error) { addFailed(page, error?.message || "处理失败"); }
+    await saveCheckpoint();
+  }
+  if (state.running && !state.paused) {
+    if (subtitleOnly) {
+      await writeSubtitleCollections(all);
+      log(`字幕导出完成。目录：${state.folder}/${sanitize(state.course.title)}`);
+    } else {
+      await writeCourseIndex();
+      log(`视频笔记处理完成。需要小合集教程时，请点击“合成已勾选小合集”。笔记目录：${state.folder}/${sanitize(state.course.title)}`);
+    }
+  } else if (state.paused) {
+    log(subtitleOnly ? "字幕导出已暂停，点击“开始/继续导出字幕”可继续。" : "已暂停，点击“开始/继续生成视频笔记”可继续。");
+  }
   state.running = false;
   setRunButton(false);
   $("pauseBtn").disabled = true;
@@ -288,11 +339,14 @@ function finishRun() {
 
 function setRunButton(busy) {
   const button = $("runBtn");
-  button.disabled = busy || !state.providerId;
-  button.textContent = busy ? "处理中..." : "一键全自动生成";
+  const subtitleOnly = isSubtitleOnlyMode();
+  button.disabled = busy || (!subtitleOnly && !state.providerId);
+  button.textContent = busy ? "处理中..." : (subtitleOnly ? "导出全部字幕" : "生成视频笔记");
+  $("subtitleOnlyMode").disabled = busy;
+  updateExportMode();
 }
 
-function setStartButton(busy) { const button = $("startBtn"); if (!button) return; button.disabled = busy; button.textContent = busy ? "生成中…" : "开始/继续生成"; }
+function setStartButton(busy) { const button = $("startBtn"); if (!button) return; button.disabled = busy; button.textContent = busy ? "处理中…" : (isSubtitleOnlyMode() ? "开始/继续导出字幕" : "开始/继续生成视频笔记"); }
 
 async function aggregateOnly() {
   if (!state.course || !state.providerId || state.running) return;
@@ -338,9 +392,30 @@ async function aggregateGroups(selected, force) {
   }
 }
 
-async function processPage(page, number) {
+async function processPage(page, number, subtitlesOnly = false) {
   const group = groupFor(page);
   const path = notePath(state.course.title, group.name, videoFileName(page));
+  const subtitlePath = subtitleFilePath(state.course.title, group.name, videoFileName(page));
+  if (subtitlesOnly) {
+    const savedSubtitle = await readNote(subtitlePath);
+    if (savedSubtitle.exists && String(savedSubtitle.content || "").trim()) {
+      removeFailed(page);
+      updateProgress(number, `字幕已存在，跳过：${page.title}`);
+      log(`字幕已存在，跳过：${page.title}`);
+      return;
+    }
+    updateProgress(number, `抓取字幕：${page.title}`);
+    const loadedSubtitle = await runtime({ type: "batch-load-page", bvid: page.bvid || state.course.bvid, cid: page.cid, pageIndex: page.page });
+    if (!loadedSubtitle?.ok) { addFailed(page, `字幕读取失败：${loadedSubtitle?.error || "无法读取字幕"}`); return; }
+    if (!state.running || state.paused) return;
+    const subtitleText = subtitleToSrt(loadedSubtitle.page.subtitleBody);
+    if (!subtitleText.trim()) { addFailed(page, "该视频没有可用字幕"); return; }
+    const written = await writeNote(subtitlePath, subtitleText);
+    if (!written?.ok) { addFailed(page, `字幕文件写入失败：${written?.error || "无法写入 Obsidian"}`); return; }
+    removeFailed(page);
+    log(`字幕已导出：${page.title}`);
+    return;
+  }
   const existing = await readNote(path);
   if (existing.exists && hasSubtitleAttachment(existing.content)) {
     state.completed[page.cid] = true;
@@ -354,7 +429,6 @@ async function processPage(page, number) {
   if (!loaded?.ok) { addFailed(page, `字幕读取失败：${loaded?.error || "无法读取字幕"}`); return; }
   if (!state.running || state.paused) return;
   const subtitleText = subtitleToSrt(loaded.page.subtitleBody);
-  const subtitlePath = subtitleFilePath(state.course.title, group.name, videoFileName(page));
   const subtitleWritten = await writeNote(subtitlePath, subtitleText);
   if (!subtitleWritten?.ok) { addFailed(page, `字幕文件写入失败：${subtitleWritten?.error || "无法写入 Obsidian"}`); return; }
   if (subtitleOnly) {
@@ -430,6 +504,72 @@ async function buildAggregates(targetGroups = state.groups.filter((item) => item
     }
   }
   await writeCourseIndex();
+}
+
+async function writeSubtitleCollections(pages) {
+  const subtitleCache = new Map();
+  for (const page of pages) {
+    const group = groupFor(page);
+    const subtitlePath = subtitleFilePath(state.course.title, group.name, videoFileName(page));
+    const subtitle = await readNote(subtitlePath);
+    if (subtitle.exists && String(subtitle.content || "").trim()) subtitleCache.set(String(page.cid), subtitle.content);
+  }
+  if (!subtitleCache.size) {
+    log("没有可合并的字幕文件，请检查失败清单。");
+    return;
+  }
+  const selectedIds = new Set(pages.map((page) => String(page.cid)));
+  let groupCollections = 0;
+  for (const group of state.groups) {
+    const items = group.pages
+      .filter((page) => selectedIds.has(String(page.cid)) && subtitleCache.has(String(page.cid)))
+      .map((page) => ({ title: page.title, content: subtitleCache.get(String(page.cid)) }));
+    if (!items.length) continue;
+    const merged = mergeSrtDocuments(items);
+    const groupPath = subtitleFilePath(state.course.title, group.name, "00-小合集字幕");
+    const written = await writeNote(groupPath, merged);
+    if (written?.ok) groupCollections += 1;
+    else addFailed({ key: `subtitle-group-${group.key}`, title: `${group.name} 字幕合集`, page: 0, url: "" }, written?.error || "小合集字幕写入失败");
+  }
+  const courseItems = pages
+    .filter((page) => subtitleCache.has(String(page.cid)))
+    .map((page) => ({ title: page.title, content: subtitleCache.get(String(page.cid)) }));
+  const courseMerged = mergeSrtDocuments(courseItems);
+  const coursePath = subtitleFilePath(state.course.title, "", "00-全集合集字幕");
+  const courseWritten = await writeNote(coursePath, courseMerged);
+  const courseCollections = courseWritten?.ok ? 1 : 0;
+  if (!courseWritten?.ok) addFailed({ key: "subtitle-course", title: "全集合集字幕", page: 0, url: "" }, courseWritten?.error || "全集合集字幕写入失败");
+  await writeSubtitleIndex(pages, subtitleCache);
+  log(`已生成 ${subtitleCache.size} 份分集字幕、${groupCollections} 份小合集合集字幕和 ${courseCollections} 份全集合集字幕。`);
+}
+
+function mergeSrtDocuments(items) {
+  let cueNumber = 1;
+  const cues = [];
+  for (const item of items) {
+    cues.push(`${cueNumber++}\n00:00:00,000 --> 00:00:01,000\n【${item.title}】`);
+    const blocks = String(item.content || "").replace(/\r\n?/g, "\n").trim().split(/\n{2,}/);
+    for (const block of blocks) {
+      const lines = block.split("\n").map((line) => line.trimEnd());
+      if (/^\d+$/.test(String(lines[0] || "").trim())) lines.shift();
+      const cue = lines.join("\n").trim();
+      if (cue && cue.includes("-->")) cues.push(`${cueNumber++}\n${cue}`);
+    }
+  }
+  return cues.length ? `${cues.join("\n\n")}\n` : "";
+}
+
+async function writeSubtitleIndex(pages, subtitleCache) {
+  const selectedIds = new Set(pages.map((page) => String(page.cid)));
+  const sections = state.groups.map((group) => {
+    const groupPages = group.pages.filter((page) => selectedIds.has(String(page.cid)) && subtitleCache.has(String(page.cid)));
+    if (!groupPages.length) return "";
+    const links = groupPages.map((page) => `- [[${group.name}/${videoFileName(page)}.srt|${page.title}]]`).join("\n");
+    return `## ${group.name}\n\n- [[${group.name}/00-小合集字幕.srt|本小合集合集字幕]]\n${links}`;
+  }).filter(Boolean).join("\n\n");
+  const failed = state.failed.length ? `\n\n## 失败清单\n\n${state.failed.map((item) => `- ${item.title}：${item.reason}`).join("\n")}` : "";
+  const content = `---\ntitle: ${state.course.title} - 字幕清单\ntags: [bilibili, 字幕]\n---\n\n# ${state.course.title} - 字幕清单\n\n- [[00-全集合集字幕.srt|全集合集字幕]]\n\n已导出 ${subtitleCache.size} 份分集字幕。合并字幕中的时间戳仍然相对各自视频。\n\n${sections}${failed}\n`;
+  await writeNote(notePath(state.course.title, "", "00-字幕清单"), content);
 }
 
 async function writeCourseIndex() {

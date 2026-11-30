@@ -24,6 +24,7 @@
         <label>AI 模型<select id="providerSelect"><option value="">加载中...</option></select></label>
         <label>Obsidian 根目录<input id="folderInput" type="text" value="Clippings/Bilibili" /></label>
       </div>
+      <label class="subtitle-only-mode"><input id="subtitleOnlyMode" type="checkbox" /> 仅导出字幕（不调用 AI）</label>
       <p id="obsidianStatus" class="hint">正在检查 Obsidian 连接...</p>
       <p class="hint">会自动写入当前打开的 Obsidian 仓库，并自动建立课程和小合集目录；不需要手动创建文件夹。</p>
     </section>
@@ -38,24 +39,26 @@
       <div id="groupList" class="group-list"></div>
       <div class="video-assignment-head"><strong>人工调整视频归属</strong><span>每个视频都可以改到任意小合集</span></div>
       <div id="videoAssignmentList" class="video-assignment-list"></div>
-      <div class="aggregate-options">
-        <label><input id="aggregateIncludeSubtitles" type="checkbox" /> 合成小合集时同时加入原始字幕（更耗 Token）</label>
-        <textarea id="aggregatePrompt" placeholder="可选：本次小合集的额外要求，例如“重点讲清代码执行流程”。"></textarea>
+      <div id="aiOptions">
+        <div class="aggregate-options">
+          <label><input id="aggregateIncludeSubtitles" type="checkbox" /> 合成小合集时同时加入原始字幕（更耗 Token）</label>
+          <textarea id="aggregatePrompt" placeholder="可选：本次小合集的额外要求，例如“重点讲清代码执行流程”。"></textarea>
+        </div>
+        <details class="prompt-settings">
+          <summary>提示词设置（默认已配置，可按需修改）</summary>
+          <p class="hint">修改后会自动保存。点击“恢复默认”可以随时回到当前推荐的笔记结构。</p>
+          <div class="prompt-editor">
+            <div class="prompt-editor-head"><strong>单个视频笔记提示词</strong><button id="resetVideoPromptBtn" class="secondary" type="button">恢复默认</button></div>
+            <textarea id="videoPromptTemplate" spellcheck="false"></textarea>
+            <small>可用占位符：<code>{{title}}</code> 视频标题，<code>{{subtitle}}</code> 原始字幕。</small>
+          </div>
+          <div class="prompt-editor">
+            <div class="prompt-editor-head"><strong>小合集教程提示词</strong><button id="resetAggregatePromptBtn" class="secondary" type="button">恢复默认</button></div>
+            <textarea id="aggregatePromptTemplate" spellcheck="false"></textarea>
+            <small>可用占位符：<code>{{source}}</code> 已生成的视频笔记，<code>{{extraPrompt}}</code> 上方填写的额外要求。</small>
+          </div>
+        </details>
       </div>
-      <details class="prompt-settings">
-        <summary>提示词设置（默认已配置，可按需修改）</summary>
-        <p class="hint">修改后会自动保存。点击“恢复默认”可以随时回到当前推荐的笔记结构。</p>
-        <div class="prompt-editor">
-          <div class="prompt-editor-head"><strong>单个视频笔记提示词</strong><button id="resetVideoPromptBtn" class="secondary" type="button">恢复默认</button></div>
-          <textarea id="videoPromptTemplate" spellcheck="false"></textarea>
-          <small>可用占位符：<code>{{title}}</code> 视频标题，<code>{{subtitle}}</code> 原始字幕。</small>
-        </div>
-        <div class="prompt-editor">
-          <div class="prompt-editor-head"><strong>小合集教程提示词</strong><button id="resetAggregatePromptBtn" class="secondary" type="button">恢复默认</button></div>
-          <textarea id="aggregatePromptTemplate" spellcheck="false"></textarea>
-          <small>可用占位符：<code>{{source}}</code> 已生成的视频笔记，<code>{{extraPrompt}}</code> 上方填写的额外要求。</small>
-        </div>
-      </details>
       <p class="hint">AI 分组只根据标题提出建议；你可以修改小合集名称、添加小合集，或在下方调整每个视频归属。视频笔记和小合集教程分开生成。</p>
     </section>
 
